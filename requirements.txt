@@ -1,0 +1,82 @@
+
+# ==========================================
+# BANKMIND AI - PROJECT DEPENDENCIES
+# Python Version: 3.11+
+# ==========================================
+
+# 1. Backend Development
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.34,<1.0
+pydantic>=2.10,<3.0
+pydantic-settings>=2.7,<3.0
+
+# 2. Database Connectivity
+sqlalchemy>=2.0,<3.0
+pymysql>=1.1,<2.0
+alembic>=1.14,<2.0
+
+# 3. Authentication and Security
+PyJWT[crypto]>=2.10,<3.0
+pwdlib[argon2]>=0.2,<1.0
+python-multipart>=0.0.20
+
+# 4. Frontend Development
+streamlit>=1.40,<2.0
+plotly>=6.0,<7.0
+
+# 5. Data Analysis and Machine Learning
+pandas>=2.2,<4.0
+numpy>=1.26,<3.0
+scikit-learn>=1.6,<2.0
+
+# 6. Environment Configuration
+python-dotenv>=1.0,<2.0
+
+# 7. Testing
+pytest>=8.0,<10.0
+httpx>=0.27,<1.0
+
+
+# ==========================================
+# 8. GENERATIVE AI AND AGENTIC AI
+# ==========================================
+
+# OpenAI API integration
+openai>=1.0,<3.0
+
+# LangChain framework
+langchain>=0.3,<2.0
+langchain-openai>=0.2,<2.0
+
+# LangGraph multi-agent framework
+langgraph>=0.2,<2.0
+
+# Document text splitting
+langchain-text-splitters>=0.3,<2.0
+
+
+# ==========================================
+# 9. RAG AND VECTOR DATABASE
+# ==========================================
+
+# ChromaDB vector database
+chromadb>=0.5,<2.0
+
+# LangChain integration for ChromaDB
+langchain-chroma>=0.1,<2.0
+
+# PDF document processing
+pypdf>=5.0,<7.0
+
+# Word document processing
+python-docx>=1.1,<2.0
+
+
+# ==========================================
+# 10. MODEL CONTEXT PROTOCOL (MCP)
+# ==========================================
+
+# Official Python MCP SDK
+mcp>=1.0,<2.0
+
+Faker
