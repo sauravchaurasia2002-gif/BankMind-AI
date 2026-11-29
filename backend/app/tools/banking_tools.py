@@ -1,87 +1,118 @@
 
 import json
-import requests
+import os
+import sys
 
+from fastapi import HTTPException
 from langchain_core.tools import tool
 
+from app.database.connection import SessionLocal
+from app.services.report_access_service import get_report_access
+from app.services.loan_report_service import (
+    get_loan_portfolio_summary,
+    get_loans_by_type as fetch_loans_by_type,
+    get_repayment_summary as fetch_repayment_summary,
+    get_overdue_repayments as fetch_overdue_repayments
+)
 
-API_BASE_URL = "http://127.0.0.1:8000"
 
-
-def call_banking_api(endpoint: str):
+def execute_report(report_function):
     """
-    Reusable function to communicate with
-    the existing BankMind AI FastAPI backend.
+    Validate the authenticated MCP user and execute
+    a branch-restricted banking report.
     """
+
+    db = SessionLocal()
 
     try:
-        response = requests.get(
-            f"{API_BASE_URL}{endpoint}",
-            timeout=20
+        user_id = os.environ.get("BANKMIND_AUTH_USER_ID")
+
+        if not user_id:
+            raise PermissionError(
+                "Authenticated user context is missing."
+            )
+
+        try:
+            user_id = int(user_id)
+        except (TypeError, ValueError):
+            raise PermissionError(
+                "Invalid authenticated user context."
+            )
+
+        access = get_report_access(
+            db=db,
+            user_id=user_id
         )
 
-        response.raise_for_status()
+        result = report_function(
+            db=db,
+            access=access
+        )
 
-        return response.json()
+        return json.dumps(result, default=str)
 
-    except requests.exceptions.RequestException as error:
-        return {
-            "error": f"Banking API request failed: {str(error)}"
-        }
+    except HTTPException as error:
+        if error.status_code == 403:
+            return json.dumps({
+                "error": "authorization_error",
+                "message": str(error.detail)
+            })
+
+        print(
+            f"Banking report HTTP error: {error.status_code}",
+            file=sys.stderr
+        )
+
+        return json.dumps({
+            "error": "report_error",
+            "message": "Unable to retrieve the requested banking report."
+        })
+
+    except PermissionError as error:
+        return json.dumps({
+            "error": "authorization_error",
+            "message": str(error)
+        })
+
+    except Exception as error:
+        print(
+            f"Banking report tool error: {error}",
+            file=sys.stderr
+        )
+
+        return json.dumps({
+            "error": "report_error",
+            "message": "Unable to retrieve the requested banking report."
+        })
+
+    finally:
+        db.close()
 
 
 @tool
 def get_loan_summary():
-    """
-    Retrieve the overall loan portfolio summary,
-    including total loans, principal amounts,
-    outstanding amounts and loan statuses.
-    """
-
-    result = call_banking_api("/reports/loans/summary")
-
-    return json.dumps(result, default=str)
+    """Retrieve the authorized user's loan portfolio summary."""
+    return execute_report(get_loan_portfolio_summary)
 
 
 @tool
 def get_loans_by_type():
-    """
-    Retrieve loan information grouped by loan type,
-    including personal, home, car, education
-    and business loans.
-    """
-
-    result = call_banking_api("/reports/loans/by-type")
-
-    return json.dumps(result, default=str)
+    """Retrieve loans grouped by type for the authorized branch."""
+    return execute_report(fetch_loans_by_type)
 
 
 @tool
 def get_repayment_summary():
-    """
-    Retrieve loan repayment information grouped
-    by payment status, including paid, pending,
-    overdue, partial and failed repayments.
-    """
-
-    result = call_banking_api("/reports/loans/repayments")
-
-    return json.dumps(result, default=str)
+    """Retrieve repayment information for the authorized branch."""
+    return execute_report(fetch_repayment_summary)
 
 
 @tool
 def get_overdue_repayments():
-    """
-    Retrieve overdue loan installment information,
-    including overdue amounts and installment details.
-    """
-
-    result = call_banking_api("/reports/loans/overdue")
-
-    return json.dumps(result, default=str)
+    """Retrieve overdue installments for the authorized branch."""
+    return execute_report(fetch_overdue_repayments)
 
 
-# Collection of tools available to the banking agent
 BANKING_TOOLS = [
     get_loan_summary,
     get_loans_by_type,

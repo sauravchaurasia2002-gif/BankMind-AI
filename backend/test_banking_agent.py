@@ -20,8 +20,16 @@ def test_banking_agent():
         ]
     }
 
-    # Execute the LangGraph agent
-    result = banking_agent.invoke(initial_state)
+    config = {
+        "configurable": {
+            "thread_id": "banking_agent_test_001"
+        }
+    }
+
+    result = banking_agent.invoke(
+        initial_state,
+        config=config
+    )
 
     print("\nBankMind AI Response:")
     print(result.get("answer", ""))

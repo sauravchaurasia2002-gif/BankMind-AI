@@ -3,7 +3,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.database.connection import get_db
-from app.core.security import require_roles
+from app.core.security import get_current_user
+from app.services.report_access_service import get_report_access
 
 from app.schemas.loan_reports import (
     LoanPortfolioSummary,
@@ -26,57 +27,60 @@ router = APIRouter(
 )
 
 
-# Common access control for authorized employees
-authorized_employee = require_roles(
-    "BANK_EMPLOYEE",
-    "BANK_MANAGER",
-    "SYSTEM_ADMIN"
-)
+def get_access(db: Session, current_user):
+    return get_report_access(
+        db=db,
+        user_id=current_user.user_id
+    )
 
 
-# 1. Overall loan portfolio summary
 @router.get(
     "/summary",
     response_model=LoanPortfolioSummary
 )
 def loan_portfolio_summary(
     db: Session = Depends(get_db),
-    current_user=Depends(authorized_employee)
+    current_user=Depends(get_current_user)
 ):
-    return get_loan_portfolio_summary(db)
+    access = get_access(db, current_user)
+
+    return get_loan_portfolio_summary(db, access)
 
 
-# 2. Loan distribution by type
 @router.get(
     "/by-type",
     response_model=LoanTypeReport
 )
 def loan_type_report(
     db: Session = Depends(get_db),
-    current_user=Depends(authorized_employee)
+    current_user=Depends(get_current_user)
 ):
-    return get_loans_by_type(db)
+    access = get_access(db, current_user)
+
+    return get_loans_by_type(db, access)
 
 
-# 3. Loan repayment summary
 @router.get(
     "/repayments",
     response_model=LoanRepaymentSummary
 )
 def loan_repayment_report(
     db: Session = Depends(get_db),
-    current_user=Depends(authorized_employee)
+    current_user=Depends(get_current_user)
 ):
-    return get_repayment_summary(db)
+    access = get_access(db, current_user)
+
+    return get_repayment_summary(db, access)
 
 
-# 4. Overdue installment report
 @router.get(
     "/overdue",
     response_model=OverdueReport
 )
 def overdue_repayment_report(
     db: Session = Depends(get_db),
-    current_user=Depends(authorized_employee)
+    current_user=Depends(get_current_user)
 ):
-    return get_overdue_repayments(db)
+    access = get_access(db, current_user)
+
+    return get_overdue_repayments(db, access)

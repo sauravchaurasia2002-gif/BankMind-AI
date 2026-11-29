@@ -36,3 +36,6 @@ Thumbs.db
 # Exclude demo user credentials and password hashes
 database/seed/seed_users.sql
 database/seed/generate_user_passwords.py
+
+# Database backups - never upload
+database/backups/

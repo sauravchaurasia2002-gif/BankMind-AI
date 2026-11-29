@@ -18,7 +18,7 @@ DATABASE_URL = URL.create(
 # Create SQLAlchemy engine
 engine = create_engine(
     DATABASE_URL,
-    echo=settings.DEBUG,
+    echo=False,
     pool_pre_ping=True
 )
 

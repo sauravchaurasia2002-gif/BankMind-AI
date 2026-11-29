@@ -80,3 +80,8 @@ python-docx>=1.1,<2.0
 mcp>=1.0,<2.0
 
 Faker
+
+langchain-mcp-adapters
+email-validator
+langchain-community
+pypdf

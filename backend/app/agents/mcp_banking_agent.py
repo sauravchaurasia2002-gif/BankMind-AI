@@ -36,31 +36,34 @@ INSTRUCTIONS:
 12. Explain information in simple professional English.
 13. Remember previous messages in the conversation.
 14. Do not execute unauthorized banking operations.
+15. If a tool returns an error, clearly explain that
+    the requested information could not be retrieved.
+    Never present an error as a successful report.
 """
 
 
-async def build_mcp_banking_agent():
+async def build_mcp_banking_agent(authenticated_user_id: int):
 
-    # Initialize LLM
+    if not authenticated_user_id:
+        raise ValueError("Authenticated user ID is required.")
+
     llm = get_llm()
 
-    # Create MCP client
-    client = create_mcp_client()
+    # Create an MCP client dedicated to this authenticated user.
+    client = create_mcp_client(authenticated_user_id)
 
-    # Discover MCP tools asynchronously
     tools = await client.get_tools()
 
     print("\nMCP-powered LangGraph Agent")
     print("-----------------------------------")
+    print("Authenticated user ID:", authenticated_user_id)
     print("Discovered tools:", len(tools))
 
     for tool in tools:
         print("-", tool.name)
 
-    # Bind MCP tools to OpenAI
     llm_with_tools = llm.bind_tools(tools)
 
-    # Asynchronous assistant node
     async def call_model(state: BankingAgentState):
 
         messages = [
@@ -74,15 +77,10 @@ async def build_mcp_banking_agent():
             "answer": response.content
         }
 
-    # Build LangGraph workflow
     workflow = StateGraph(BankingAgentState)
 
     workflow.add_node("assistant", call_model)
-
-    workflow.add_node(
-        "tools",
-        ToolNode(tools)
-    )
+    workflow.add_node("tools", ToolNode(tools))
 
     workflow.add_edge(START, "assistant")
 

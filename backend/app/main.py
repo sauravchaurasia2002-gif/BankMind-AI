@@ -11,7 +11,7 @@ from app.routers import (
     loan_reports,
     ai_assistant
 )
-from app.agents.mcp_banking_agent import build_mcp_banking_agent
+
 
 from app.routers import (
     health,
@@ -33,18 +33,15 @@ async def lifespan(app: FastAPI):
     print("\nStarting BankMind AI Backend...")
     print("-----------------------------------")
 
-    # Initialize the MCP-powered LangGraph agent once
-    print("Initializing MCP-powered banking agent...")
+    # Each authenticated user gets a separate agent.
+    app.state.mcp_banking_agents = {}
 
-    app.state.mcp_banking_agent = (
-        await build_mcp_banking_agent()
-    )
-
-    print("MCP banking agent initialized successfully!")
+    print("User-specific MCP agent cache initialized!")
 
     yield
 
-    # Application shutdown
+    app.state.mcp_banking_agents.clear()
+
     print("\nShutting down BankMind AI Backend...")
 
 

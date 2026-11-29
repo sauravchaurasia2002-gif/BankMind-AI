@@ -6,19 +6,23 @@ from pathlib import Path
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 
-# -------------------------------------------------
-# MCP SERVER CONFIGURATION
-# -------------------------------------------------
-
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
-def create_mcp_client():
+def create_mcp_client(authenticated_user_id: int):
+
+    if not authenticated_user_id:
+        raise ValueError("Authenticated user ID is required.")
 
     server_env = os.environ.copy()
 
     # Allow the MCP subprocess to import backend modules.
     server_env["PYTHONPATH"] = str(BACKEND_DIR)
+
+    # Trusted identity supplied by FastAPI, never by the LLM.
+    server_env["BANKMIND_AUTH_USER_ID"] = str(
+        int(authenticated_user_id)
+    )
 
     client = MultiServerMCPClient(
         {
@@ -37,21 +41,15 @@ def create_mcp_client():
     return client
 
 
-# -------------------------------------------------
-# DISCOVER MCP TOOLS
-# -------------------------------------------------
+async def get_mcp_tools(authenticated_user_id: int):
 
-async def get_mcp_tools():
-
-    client = create_mcp_client()
+    client = create_mcp_client(authenticated_user_id)
 
     tools = await client.get_tools()
 
     print("\nBankMind AI - MCP Client")
     print("-----------------------------------")
-
     print("MCP connection configured successfully!")
-
     print("\nDiscovered MCP Tools:")
 
     for tool in tools:

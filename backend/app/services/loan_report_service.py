@@ -1,30 +1,65 @@
 
+from fastapi import HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models import Loan, LoanRepayment
 
 
-def get_loan_portfolio_summary(db: Session):
+def apply_branch_filter(query, access: dict):
+    """
+    Restrict a report query to the authenticated user's branch.
+    Only SYSTEM_ADMIN can access all branches.
+    """
 
-    # Total number of loan records
-    total_loans = (
-        db.query(func.count(Loan.loan_id)).scalar() or 0
-    )
-
-    # Principal and outstanding balance grouped by currency
-    currency_results = (
-        db.query(
-            Loan.currency_code.label("currency"),
-            func.sum(Loan.principal_amount).label("total_principal"),
-            func.sum(Loan.outstanding_principal).label(
-                "outstanding_principal"
-            )
+    if not access:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Report access context is required."
         )
-        .group_by(Loan.currency_code)
-        .order_by(Loan.currency_code)
-        .all()
-    )
+
+    if (
+        access.get("role") == "SYSTEM_ADMIN"
+        and access.get("all_branches") is True
+    ):
+        return query
+
+    branch_id = access.get("branch_id")
+
+    if branch_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not assigned to a branch."
+        )
+
+    if access.get("all_branches") is True:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid report access permissions."
+        )
+
+    return query.filter(Loan.branch_id == branch_id)
+
+
+def get_loan_portfolio_summary(db: Session, access: dict):
+
+    total_loans = apply_branch_filter(
+        db.query(func.count(Loan.loan_id)),
+        access
+    ).scalar() or 0
+
+    currency_query = db.query(
+        Loan.currency_code.label("currency"),
+        func.sum(Loan.principal_amount).label("total_principal"),
+        func.sum(
+            Loan.outstanding_principal
+        ).label("outstanding_principal")
+    ).group_by(Loan.currency_code).order_by(Loan.currency_code)
+
+    currency_results = apply_branch_filter(
+        currency_query,
+        access
+    ).all()
 
     total_principal_by_currency = [
         {
@@ -35,27 +70,26 @@ def get_loan_portfolio_summary(db: Session):
         for row in currency_results
     ]
 
-    # Loan distribution by status and currency
-    status_results = (
-        db.query(
-            Loan.loan_status.label("loan_status"),
-            Loan.currency_code.label("currency"),
-            func.count(Loan.loan_id).label("total_loans"),
-            func.sum(Loan.principal_amount).label("total_principal"),
-            func.sum(Loan.outstanding_principal).label(
-                "outstanding_principal"
-            )
-        )
-        .group_by(
-            Loan.loan_status,
-            Loan.currency_code
-        )
-        .order_by(
-            Loan.loan_status,
-            Loan.currency_code
-        )
-        .all()
+    status_query = db.query(
+        Loan.loan_status.label("loan_status"),
+        Loan.currency_code.label("currency"),
+        func.count(Loan.loan_id).label("total_loans"),
+        func.sum(Loan.principal_amount).label("total_principal"),
+        func.sum(
+            Loan.outstanding_principal
+        ).label("outstanding_principal")
+    ).group_by(
+        Loan.loan_status,
+        Loan.currency_code
+    ).order_by(
+        Loan.loan_status,
+        Loan.currency_code
     )
+
+    status_results = apply_branch_filter(
+        status_query,
+        access
+    ).all()
 
     loans_by_status = [
         {
@@ -75,28 +109,25 @@ def get_loan_portfolio_summary(db: Session):
     }
 
 
-def get_loans_by_type(db: Session):
+def get_loans_by_type(db: Session, access: dict):
 
-    results = (
-        db.query(
-            Loan.loan_type.label("loan_type"),
-            Loan.currency_code.label("currency"),
-            func.count(Loan.loan_id).label("total_loans"),
-            func.sum(Loan.principal_amount).label("total_principal"),
-            func.sum(Loan.outstanding_principal).label(
-                "outstanding_principal"
-            )
-        )
-        .group_by(
-            Loan.loan_type,
-            Loan.currency_code
-        )
-        .order_by(
-            Loan.loan_type,
-            Loan.currency_code
-        )
-        .all()
+    query = db.query(
+        Loan.loan_type.label("loan_type"),
+        Loan.currency_code.label("currency"),
+        func.count(Loan.loan_id).label("total_loans"),
+        func.sum(Loan.principal_amount).label("total_principal"),
+        func.sum(
+            Loan.outstanding_principal
+        ).label("outstanding_principal")
+    ).group_by(
+        Loan.loan_type,
+        Loan.currency_code
+    ).order_by(
+        Loan.loan_type,
+        Loan.currency_code
     )
+
+    results = apply_branch_filter(query, access).all()
 
     loans_by_type = [
         {
@@ -117,47 +148,38 @@ def get_loans_by_type(db: Session):
     }
 
 
-def get_repayment_summary(db: Session):
+def get_repayment_summary(db: Session, access: dict):
 
-    results = (
-        db.query(
-            LoanRepayment.payment_status.label("payment_status"),
-            Loan.currency_code.label("currency"),
-
-            func.count(
-                LoanRepayment.repayment_id
-            ).label("total_repayments"),
-
-            func.sum(
-                LoanRepayment.principal_amount
-            ).label("principal_amount"),
-
-            func.sum(
-                LoanRepayment.interest_amount
-            ).label("interest_amount"),
-
-            func.sum(
-                LoanRepayment.total_amount
-            ).label("total_amount"),
-
-            func.sum(
-                LoanRepayment.paid_amount
-            ).label("paid_amount")
-        )
-        .join(
-            Loan,
-            Loan.loan_id == LoanRepayment.loan_id
-        )
-        .group_by(
-            LoanRepayment.payment_status,
-            Loan.currency_code
-        )
-        .order_by(
-            LoanRepayment.payment_status,
-            Loan.currency_code
-        )
-        .all()
+    query = db.query(
+        LoanRepayment.payment_status.label("payment_status"),
+        Loan.currency_code.label("currency"),
+        func.count(
+            LoanRepayment.repayment_id
+        ).label("total_repayments"),
+        func.sum(
+            LoanRepayment.principal_amount
+        ).label("principal_amount"),
+        func.sum(
+            LoanRepayment.interest_amount
+        ).label("interest_amount"),
+        func.sum(
+            LoanRepayment.total_amount
+        ).label("total_amount"),
+        func.sum(
+            LoanRepayment.paid_amount
+        ).label("paid_amount")
+    ).join(
+        Loan,
+        Loan.loan_id == LoanRepayment.loan_id
+    ).group_by(
+        LoanRepayment.payment_status,
+        Loan.currency_code
+    ).order_by(
+        LoanRepayment.payment_status,
+        Loan.currency_code
     )
+
+    results = apply_branch_filter(query, access).all()
 
     repayments_by_status = [
         {
@@ -182,32 +204,27 @@ def get_repayment_summary(db: Session):
     }
 
 
-def get_overdue_repayments(db: Session):
+def get_overdue_repayments(db: Session, access: dict):
 
-    # Retrieve installments marked OVERDUE in the database.
-    results = (
-        db.query(
-            LoanRepayment.repayment_id,
-            LoanRepayment.loan_id,
-            LoanRepayment.installment_number,
-            LoanRepayment.due_date,
-            Loan.currency_code.label("currency"),
-            LoanRepayment.total_amount,
-            LoanRepayment.paid_amount,
-            LoanRepayment.payment_status
-        )
-        .join(
-            Loan,
-            Loan.loan_id == LoanRepayment.loan_id
-        )
-        .filter(
-            LoanRepayment.payment_status == "OVERDUE"
-        )
-        .order_by(
-            LoanRepayment.due_date
-        )
-        .all()
+    query = db.query(
+        LoanRepayment.repayment_id,
+        LoanRepayment.loan_id,
+        LoanRepayment.installment_number,
+        LoanRepayment.due_date,
+        Loan.currency_code.label("currency"),
+        LoanRepayment.total_amount,
+        LoanRepayment.paid_amount,
+        LoanRepayment.payment_status
+    ).join(
+        Loan,
+        Loan.loan_id == LoanRepayment.loan_id
+    ).filter(
+        LoanRepayment.payment_status == "OVERDUE"
+    ).order_by(
+        LoanRepayment.due_date
     )
+
+    results = apply_branch_filter(query, access).all()
 
     overdue_installments = [
         {
@@ -227,29 +244,30 @@ def get_overdue_repayments(db: Session):
         for row in results
     ]
 
-    # Group overdue remaining amounts by currency
-    overdue_totals = (
-        db.query(
-            Loan.currency_code.label("currency"),
-            func.sum(
-                func.greatest(
-                    LoanRepayment.total_amount
-                    - LoanRepayment.paid_amount,
-                    0
-                )
-            ).label("outstanding_principal")
-        )
-        .join(
-            Loan,
-            Loan.loan_id == LoanRepayment.loan_id
-        )
-        .filter(
-            LoanRepayment.payment_status == "OVERDUE"
-        )
-        .group_by(Loan.currency_code)
-        .order_by(Loan.currency_code)
-        .all()
+    totals_query = db.query(
+        Loan.currency_code.label("currency"),
+        func.sum(
+            func.greatest(
+                LoanRepayment.total_amount
+                - LoanRepayment.paid_amount,
+                0
+            )
+        ).label("outstanding_principal")
+    ).join(
+        Loan,
+        Loan.loan_id == LoanRepayment.loan_id
+    ).filter(
+        LoanRepayment.payment_status == "OVERDUE"
+    ).group_by(
+        Loan.currency_code
+    ).order_by(
+        Loan.currency_code
     )
+
+    overdue_totals = apply_branch_filter(
+        totals_query,
+        access
+    ).all()
 
     total_overdue_amount_by_currency = [
         {

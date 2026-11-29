@@ -1,8 +1,12 @@
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Depends
 from pydantic import BaseModel, Field
 
 from langchain_core.messages import HumanMessage
+
+from app.core.security import get_current_user
+from app.models.user import User
+from app.agents.mcp_banking_agent import build_mcp_banking_agent
 
 
 router = APIRouter(
@@ -10,10 +14,6 @@ router = APIRouter(
     tags=["AI Assistant"]
 )
 
-
-# -------------------------------------------------
-# REQUEST SCHEMA
-# -------------------------------------------------
 
 class ChatRequest(BaseModel):
 
@@ -30,10 +30,6 @@ class ChatRequest(BaseModel):
     )
 
 
-# -------------------------------------------------
-# RESPONSE SCHEMA
-# -------------------------------------------------
-
 class ChatResponse(BaseModel):
 
     question: str
@@ -42,32 +38,31 @@ class ChatResponse(BaseModel):
     status: str
 
 
-# -------------------------------------------------
-# AI CHAT ENDPOINT
-# -------------------------------------------------
-
-@router.post("/chat", response_model=ChatResponse)
+@router.post(
+    "/chat",
+    response_model=ChatResponse
+)
 async def chat_with_banking_agent(
     request: ChatRequest,
-    app_request: Request
+    app_request: Request,
+    current_user: User = Depends(get_current_user)
 ):
 
     try:
 
-        # Get the agent initialized during FastAPI startup
-        banking_agent = getattr(
-            app_request.app.state,
-            "mcp_banking_agent",
-            None
-        )
+        # Each user has a separate agent and conversation memory.
+        agents = app_request.app.state.mcp_banking_agents
 
-        if banking_agent is None:
-            raise HTTPException(
-                status_code=503,
-                detail="The MCP banking agent is not initialized."
+        user_id = int(current_user.user_id)
+
+        if user_id not in agents:
+
+            agents[user_id] = await build_mcp_banking_agent(
+                authenticated_user_id=user_id
             )
 
-        # Prepare employee question
+        banking_agent = agents[user_id]
+
         initial_state = {
             "question": request.question,
             "messages": [
@@ -75,14 +70,15 @@ async def chat_with_banking_agent(
             ]
         }
 
-        # Maintain conversation memory
         config = {
             "configurable": {
-                "thread_id": request.conversation_id
+                "thread_id": (
+                    f"user_{user_id}_"
+                    f"{request.conversation_id}"
+                )
             }
         }
 
-        # Execute the MCP-powered agent asynchronously
         result = await banking_agent.ainvoke(
             initial_state,
             config=config
