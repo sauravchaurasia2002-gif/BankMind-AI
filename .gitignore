@@ -39,3 +39,7 @@ database/seed/generate_user_passwords.py
 
 # Database backups - never upload
 database/backups/
+
+# Local password reset utilities
+backend/reset_test_passwords.py
+backend/reset_unassigned_password.py
